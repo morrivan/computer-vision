@@ -1,0 +1,335 @@
+\documentclass[t]{beamer}
+
+% --- Theme and Color Setup ---
+\usetheme{Madrid}
+\usepackage{colortbl}
+\usepackage{amssymb}
+
+% Define the custom Orange color
+\definecolor{MyOrange}{RGB}{230, 85, 10}
+\definecolor{MyGreen}{RGB}{50, 168, 82}
+\definecolor{MyBlue}{RGB}{59, 163, 255}
+
+% Apply the orange color to the structure
+\usecolortheme[named=MyBlue]{structure}
+
+% Fix footer colors to match the orange theme
+\setbeamercolor{palette primary}{bg=MyBlue,fg=white}
+\setbeamercolor{palette secondary}{bg=MyBlue!80!black,fg=white}
+\setbeamercolor{palette tertiary}{bg=MyBlue!60!black,fg=white}
+\setbeamerfont{caption}{size=\footnotesize}
+
+% Packages
+\usepackage[utf8]{inputenc}
+\usepackage{hyperref}
+\usepackage{tikz} 
+\usepackage{booktabs}
+\usepackage{natbib}
+
+% --- 1. CONFIGURATION FOR CONTENT SLIDES (Middle Pages) ---
+\addtobeamertemplate{frametitle}{}{%
+    \begin{tikzpicture}[remember picture,overlay]
+        \node[anchor=north east, xshift=-0.3cm, yshift=0.04cm, inner sep=0pt] at (current page.north east) {
+            \includegraphics[height=1cm, keepaspectratio]{logo-unipa-white.png}
+        };
+    \end{tikzpicture}%
+}
+
+% --- 2. CONFIGURATION FOR FIRST & LAST PAGE ---
+\newcommand{\FirstLastPageLayout}{
+    \begin{tikzpicture}[remember picture,overlay]
+        \node[anchor=north east, xshift=-0.3cm, yshift=0.04cm, inner sep=0pt] at (current page.north east) {
+            \includegraphics[height=1cm, keepaspectratio]{logo-unipa.png}
+        };
+        \node[anchor=south west, xshift=0.5cm, yshift=0.5cm] at (current page.south west) {
+            \textcolor{MyBlue}{\footnotesize Università degli Studi di Palermo}
+        };
+    \end{tikzpicture}
+}
+
+% --- Info ---
+\title[Assignment 2]{Visione Artificiale - Assignment 2} % 
+\subtitle{Classificazione di immagini attraverso BoVW} % 
+\author{Ivan Morreale} % 
+\institute[]{Ingegneria Informatica LM32} % 
+\date{\today}
+
+\begin{document}
+
+% --- Slide 1: Title Page ---
+\begin{frame}
+    \FirstLastPageLayout % 
+    \titlepage
+\end{frame}
+
+
+% --- Slide 2: Contents ---
+\begin{frame}{Contenuti} % 
+    \begin{enumerate}
+        \item \hyperlink{presentazione_problema}{Presentazione del problema}
+        \item \hyperlink{pipeline_sistema}{Pipeline del sistema}
+        \item \hyperlink{dataset_valutazione}{Dataset e Protocollo di Valutazione}
+        \item \hyperlink{classificatori_tuning}{Classificatori e Tuning degli Iperparametri}
+        \item \hyperlink{risultati_classificatori}{Risultati dei Classificatori}
+        \item \hyperlink{matrice_confusione}{Matrice di Confusione}
+        \item \hyperlink{altri_esperimenti}{Altri Esperimenti}
+        \item \hyperlink{inferenza}{Inferenza su Nuove Immagini}
+        \item \hyperlink{conclusioni}{Conclusioni \& Miglioramenti}
+    \end{enumerate}
+\end{frame}
+
+% --- Presentazione del problema ---
+\begin{frame}[shrink=15, label=presentazione_problema]{Presentazione del problema} % 
+    \vspace{0.2em}
+    {\large \textbf{Classificazione di Immagini Aeree con Bag-of-Visual-Words}}\\[0.3em]
+    L'obiettivo è sviluppare un sistema per la \textbf{classificazione automatica di immagini aeree} RGB in \textbf{21 categorie} (agricultural, beach, forest, ...), utilizzando un approccio classico basato su \textbf{Bag of Visual Words (BoVW)}.
+
+    La pipeline del sistema si articola in tre fasi principali:
+    \begin{enumerate}
+    \item \textbf{Costruzione del vocabolario} - i descrittori locali estratti da un dataset non etichettato (AID) vengono raggruppati tramite clustering per ottenere un insieme di $K$ \textit{visual words};
+    \item \textbf{Rappresentazione delle immagini} - ogni immagine del dataset di classificazione (UC Merced) viene convertita in un istogramma di $K$ elementi che ne descrive il contenuto visivo;
+    \item \textbf{Classificazione} - vari classificatori shallow (SVM, Random Forest, Logistic Regression) vengono addestrati sugli istogrammi e valutati tramite 3-fold-cross-validation.
+    \end{enumerate}
+
+    Infine, avverrà una fase di inferenza in cui si potranno testare i risultati del modello migliore appreso.
+  \end{frame}
+
+% --- Passi della risoluzione ---
+\begin{frame}[shrink=15, fragile, label=pipeline_sistema]{Pipeline del sistema} % 
+  \begin{itemize}
+  \vspace{-1em}
+    \item \textbf{Estrazione dei descrittori locali (dataset AID)}
+    Per ogni immagine del dataset AID vengono rilevati i \textbf{keypoint} tramite SIFT e calcolati i relativi descrittori (vettori a 128 dimensioni). Per limitare il costo computazionale, si estraggono al massimo 500 descrittori per immagine. Ogni descrittore viene normalizzato con norma \textbf{L2} prima del clustering. Tutti i descrittori estratti vengono accumulati in un'unica matrice $X \in \mathbb{R}^{N \times 128}$, dove $N$ sarà circa 5000000.
+    \vspace{0.5 em}
+  \item \textbf{Costruzione del vocabolario (K-means)} \\
+    Sulla matrice $X$ viene applicato \textbf{MiniBatchKMeans} — variante efficiente di K-means adatta a dataset di grandi dimensioni — con $K \in \{50, 100, 500, 1000\}$ ed una batch-size di 8192. I $K$ centroidi ottenuti costituiscono il \textbf{vocabolario di visual words}: ogni centroide rappresenta un pattern visivo ricorrente tra le immagini.
+
+    \vspace{0.5 em}
+    Il vocabolario viene costruito una sola volta e salvato su disco tramite \verb|joblib| (libreria ottimizzata per il salvataggio di modelli \verb|sklearn|), evitando di ripetere il clustering ad ogni esecuzione.
+
+    \vspace{0.5 em}
+    \textbf{NOTA}: le etichette del dataset AID non vengono utilizzate — le immagini servono esclusivamente come sorgente di descrittori locali.
+  \end{itemize}
+\end{frame}
+
+% --- Problemi riscontrati ---
+\begin{frame}[shrink=15, fragile]{Pipeline del sistema} % 
+  \vspace{-1em}
+  \textbf{Rappresentazione BoVW} Fissato il vocabolario di $K$ visual words, ogni immagine del dataset UC Merced viene convertita in un \textbf{istogramma} di $K$ elementi secondo la seguente procedura:
+    \begin{itemize}
+        \item \textbf{Estrattori dei descrittori locali}: Si rilevano i keypoint con SIFT e si calcolano i descrittori, con normalizzazione L2, usando gli stessi parametri adottati nella fase di costruzione del vocabolario.
+
+        \item \textbf{Assegnazione al centroide più vicino}: ogni descrittore viene assegnato alla visual word più vicina nel vocabolario (\textit{nearest centroid}), ottenendo una sequenza di indici $\in \{0,...,K-1\}$.
+        
+        \item \textbf{Costruzione dell'istogramma }: si conta quante volte ciascuna visual word è stata assegnata, producendo un vettore di $K$ elementi che rappresenta la distribuzione delle parole visuali nell'immagine.
+          
+        \item \textbf{Normalizzazione L2}: l'istogramma viene normalizzato per renderlo invariante al numero di keypoint estratti e confrontabile tra immagini diverse
+        \end{itemize}
+
+        Il vettore risultante di dimensione $K$ costituisce il \textbf{feature vector} dell'immagine e viene usato come input per il classificatore.
+\end{frame}
+
+% --- Methodology ---
+\begin{frame}[shrink=15, label=dataset_valutazione]{Dataset e Protocollo di Valutazione} % 
+  \vspace{-1em}
+   \textbf{Dataset: UC Merced Land Use}
+   Il dataset UC Merced è composto da immagini aeree RGB suddivise in \textbf{21 classi} (agricultural, airplane, baseball\_diamond, ...), con un numero bilanciato di immagini per classe. Le etichette di classe sono ricavate direttamente dal nome della cartella contenente le immagini.
+
+   \vspace{1em}
+   \textbf{Protocollo di valutazione: 3-fold cross-validation stratificata}
+   La valutazione è condotta tramite \textbf{3-fold cross-validation stratificata}: il dataset viene suddiviso in 3 fold mantenendo la proporzione delle classi bilanciata in ciascuno. Ad ogni iterazione, 2 fold sono usati per il training e 1 per il test. Le metriche finali sono calcolate come media sui 3 fold.
+
+   \vspace{1em}
+   \textbf{Metriche utilizzate}
+   \begin{itemize}
+   \item \textbf{Accuracy}: percentuale di immagini classificate correttamente.
+   \item \textbf{Precision, Recall}: calcolate in modalità macro-average, per dare uguale peso a tutte le 21 classi indipendentemente dalla loro frequenza.
+   \item \textbf{F1-score}: metrica principale per la selezione del modello migliore. È più robusto in presenza di eventuali squilibri tra classi e fornisce una valutazione più completa.
+   \item \textbf{Confusion Matrix}: per analizzare quali classi vengono confuse più frequentemente.
+   \end{itemize}
+
+
+\end{frame}
+
+% --- Data ---
+\begin{frame}[shrink=15, fragile, label=classificatori_tuning]{Classificatori e Tuning} % 
+    \vspace{-1em}
+    Sono stati valutati tre classificatori shallow, tutti addestrati sugli istogrammi BoVW:
+    \begin{itemize}
+    \item \textbf{SVM con kernel RBF}: modello kernel che mappa gli istogrammi in uno spazio ad alta dimensione; iperparametri ottimizzati: $C \in \{0.1, 1, 10, 100\}$, $\gamma \in \{\verb|scale|, \verb|auto|, 0.001, 0.01, 0.1\}$
+    \item \textbf{Random Forest}: ensemble di alberi decisionali; iperparametri ottimizzati: $\verb|n_estimators| \in \{50, 100, 200\}$, $\verb|max_depth| \in \{\verb|None|, 10, 20, 30\}$
+    \item \textbf{Logistic Regression}: classificatore lineare con regolarizzazione; iperparametri ottimizzati: $C \in \{0.1, 1, 10, 100\}$, $\verb|solver| \in \{\verb|lbfgs|, \verb|saga|\}$
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Strategia di tuning}
+    All'interno di ogni fold della cross-validation, il training set viene ulteriormente suddiviso in \textbf{train interno} (80\%) e \textbf{validation} (20\%), stratificato in modo da avere un numero uguale di campioni per classe. La \textbf{grid search} viene eseguita sul validation interno per selezionare i migliori iperparametri, con i quali il classificatore viene riaddestrato sull'intero training set del fold e valutato sul test set. Gli iperparametri più frequenti tra i 3 fold vengono usati per addestrare il \textbf{modello finale} sull'intero dataset.
+
+\end{frame}
+
+\begin{frame}[shrink=15, label=risultati_classificatori]{Risultati dei classificatori}
+  \vspace{-2em}
+  La tabella riporta le metriche medie sui 3 fold al variare di $K$ e del classificatore (descrittore: SIFT, 500 features/immagine):
+    \begin{center}
+    \scriptsize
+    \begin{tabular}{|l|r|r|r|r|r|r|r|}
+      \hline
+      \textbf{Descrittore} & \textbf{K} & \textbf{Classificatore} & \textbf{Accuracy} & \textbf{Precision} & \textbf{Recall} & \textbf{F1 Score} \\
+      \hline
+      SIFT      &   50 &            SVM\_RBF & 0.6419 & 0.6429 & 0.6418 & 0.6389 \\
+      SIFT      &   50 &       RandomForest & 0.6324 & 0.6271 & 0.6325 & 0.6238 \\
+      SIFT      &   50 & LogisticRegression & 0.6314 & 0.6295 & 0.6314 & 0.6269 \\
+      \hline
+      SIFT      &  100 &            SVM\_RBF & 0.6905 & 0.6928 & 0.6906 & 0.6878 \\
+      SIFT      &  100 &       RandomForest & 0.6362 & 0.6316 & 0.6361 & 0.6267 \\
+      SIFT      &  100 & LogisticRegression & 0.6800 & 0.6788 & 0.6799 & 0.6761 \\
+      \hline
+      \rowcolor{yellow!30}
+      SIFT      &  500 &            SVM\_RBF & 0.7367 & 0.7371 & 0.7365 & 0.7340 \\
+      SIFT      &  500 &       RandomForest & 0.6333 & 0.6256 & 0.6331 & 0.6174 \\
+      SIFT      &  500 & LogisticRegression & 0.6967 & 0.7001 & 0.6966 & 0.6921 \\
+      \hline
+      SIFT      & 1000 &            SVM\_RBF & 0.7329 & 0.7358 & 0.7328 & 0.7310 \\
+      SIFT      & 1000 &       RandomForest & 0.6252 & 0.6080 & 0.6253 & 0.6026 \\
+      SIFT      & 1000 & LogisticRegression & 0.7086 & 0.7081 & 0.7084 & 0.7047 \\
+      \hline
+    \end{tabular}
+  \end{center}
+
+  La configurazione migliore è \textbf{SVM RBF con K=500}, che ottiene il punteggio F1 più alto (0.734). Si osserva che: SVM RBF domina consistentemente su tutti i valori di K, seguito da Logistic Regression; le prestazioni \textbf{migliorano all'aumentare di K} fino a 500, per poi stabilizzarsi o calare leggermente a K=1000, suggerendo che un vocabolario troppo grande non apporta benefici e può introdurre ridondanza. Questa configurazione è stata quindi adottata \textbf{senza modifiche} per la fase di inferenza.
+
+  \end{frame}
+
+% --- Risultati \& Discussione ---
+\begin{frame}[shrink=15, label=matrice_confusione]{Matrice di Confusione} % 
+    \vspace{-1em}
+    La matrice di confusione del miglior modello evidenzia alcuni pattern di errore ricorrenti, interpretabili sulla base delle caratteristiche visive delle classi:
+    \begin{columns}[T]
+        \column{0.5\textwidth}
+        \includegraphics[width=\linewidth]{immagini/cm_SVM_RBF_K500_SIFT.png}\\[0.5em]
+    
+        \column{0.5\textwidth}
+        \footnotesize
+        \begin{itemize}
+        \item \textbf{storage\_tanks}: tende a essere confusa con molte altre classi: i serbatoi circolari, visti dall'alto, producono descrittori locali simili a quelli di altre strutture geometriche regolari;
+        \item \textbf{medium\_residential e dense\_residential}: vengono frequentemente scambiate tra loro, il che è atteso data la loro estrema somiglianza visiva — differiscono principalmente nella densità degli edifici;
+        \item \textbf{overpass e freeway}: condividono strutture lineari e texture stradali molto simili, rendendo difficile la distinzione senza informazioni di contesto più ampie;
+        \item \textbf{baseball\_diamond e golf\_course}: presentano entrambe ampie aree verdi con strutture geometriche, caratteristica che genera descrittori locali simili;
+        \end{itemize}
+    \end{columns}
+\end{frame}
+
+% --- Risultati sul test set ---
+\begin{frame}[shrink=15, fragile, label=altri_esperimenti]{Altri esperimenti} % 
+  \vspace{-1em}
+  Oltre alla configurazione principale, sono stati condotti esperimenti aggiuntivi per valutare l'impatto di alcune scelte progettuali:
+  \begin{itemize}
+  \item \textbf{Numero di descrittori per immagine} (\verb|MAX_FEATURES|): Sono stati testati valori di 1000 e 2000 descrittori per immagine (rispetto ai 500 della configurazione finale). Si osservano miglioramenti nelle metriche, con un F1 massimo di circa \textbf{0.795} nel caso migliore, ma a fronte di un \textbf{costo computazionale e di memoria eccessivo}. Il guadagno prestazionale non giustifica l'aumento delle risorse richieste, motivo per cui si è mantenuto il limite di 500 descrittori per immagine.
+  \item \textbf{Descrittore ORB vs SIFT}: È stato testato il descrittore \textbf{ORB} come alternativa a SIFT. Le prestazioni risultano nettamente inferiori in tutte le configurazioni testate, probabilmente perché i descrittori binari di ORB (32 dimensioni) catturano meno informazione rispetto ai descrittori float a 128 dimensioni di SIFT. ORB è stato quindi scartato nelle fasi successive.
+  \item \textbf{Vocabolario con K=2000}: È stato testato un vocabolario con $K=2000$ visual words. I risultati non mostrano miglioramenti significativi rispetto a K=1000, confermando che oltre una certa soglia aumentare la dimensione del vocabolario introduce ridondanza senza benefici per la classificazione.
+  \end{itemize}
+\end{frame}
+
+% --- Immagini del test set ---
+\begin{frame}[shrink=15, fragile, label=inferenza]{Inferenza su Nuove Immagini}
+    \vspace{-2em}
+    Il sistema di inferenza (\verb|predict.py|) permette di classificare immagini mai viste, riutilizzando il vocabolario e il classificatore salvati durante il training. La pipeline è la seguente:
+    \begin{enumerate}
+    \item \textbf{Caricamento} del vocabolario e del classificatore migliore (gestito automaticamente) da disco tramite joblib;
+    \item \textbf{Estrazione dei descrittori} SIFT dall'immagine in input, con gli stessi parametri usati in training e \textbf{Assegnazione al vocabolario};
+    \item \textbf{Costruzione dell'istogramma} BoVW e normalizzazione L2;
+    \item \textbf{Predizione} della classe tramite il classificatore.
+    \end{enumerate}
+    \begin{columns}[T]
+      \column{0.5\textwidth}
+      \small
+      Di seguito alcuni esempi di classificazione su immagini mai viste dal modello (scaricate online): \\
+      Il sistema classifica correttamente \textbf{8 immagini su 11}. Gli errori più interessanti riguardano \verb|aereo.jpg| (classificato come freeway anziché airplane, probabilmente per la pista di atterraggio visibile) e \verb|road.jpg| (classificato come river, per via della struttura lineare della strada).
+      \column{0.5\textwidth}
+      \scriptsize
+      \begin{tabular}{|l|l|c|}
+        \hline
+        \textbf{Immagine} & \textbf{Classe predetta} & \textbf{Esito} \\
+        \hline
+        aereo.jpg         & freeway           & \times \\
+        airplane.jpg      & airplane          & \checkmark \\
+        barcellona.jpg    & harbor            & \checkmark \\
+        chaparral.jpg     & chaparral         & \times \\
+        forest and river.jpg & forest         & \checkmark \\
+        golf.jpg          & golf\_course      & \checkmark \\
+        incrocio.jpeg     & intersection      & \checkmark \\
+        residential2.jpg  & parking\_lot      & \times \\
+        residential3.jpg  & dense\_residential & \checkmark \\
+        river.jpg         & river             & \checkmark \\
+        road.jpg          & river             & \times \\
+        \hline
+      \end{tabular}
+    \end{columns}
+  \end{frame}
+
+% --- Conclusioni ---
+\begin{frame}[shrink=15, fragile, label=conclusioni]{Conclusioni \& Miglioramenti}
+    \vspace{-1em}
+    La configurazione ottimale individuata — \textbf{SVM RBF con K=500 visual words} e descrittori \textbf{SIFT} (500 features/immagine) — ha raggiunto un F1-score medio di \textbf{0.734} in 3-fold cross-validation sul dataset UC Merced, classificando correttamente circa 3 immagini su 4.
+
+    I principali contributi alla qualità del sistema sono stati:
+    \begin{itemize}
+    \item la scelta di \textbf{SIFT} come descrittore, nettamente superiore a ORB in questo contesto;
+    \item la \textbf{normalizzazione L2} applicata sia ai descrittori che agli istogrammi BoVW;
+    \item il \textbf{tuning degli iperparametri} tramite validation set interno ad ogni fold.
+    \end{itemize}
+
+
+    \vspace{0.5em}
+    Il sistema mostra tuttavia \textbf{limitazioni intrinseche} dell'approccio BoVW: la rappresentazione a istogramma non cattura informazioni spaziali o di contesto globale, rendendo difficile distinguere classi visivamente simili (es. medium\_residential vs dense\_residential).
+    \vspace{0.5em}
+
+    \textbf{Possibili miglioramenti}:
+    \begin{itemize}
+    \item Utilizzo di features dense (Dense SIFT) anziché keypoint sparsi.
+    \item Sostituzione dell'approccio BoVW con \textbf{reti neurali convoluzionali} (CNN), che catturano features gerarchiche e contestuali.
+    \end{itemize}
+
+\end{frame}
+
+% --- References ---
+\begin{frame}[fragile, label=references]{References e considerazioni sul codice}
+  \vspace{-0.75em}
+  \textbf{Bibliografia e Sitografia}: \\
+  \begin{thebibliography}{9}
+  \bibitem{modello_sift}
+    \href{https://www.researchgate.net/publication/337296201_Images_Similarity_based_on_Bags_of_SIFT_Descriptor_and_K-Means_Clustering}{Modello e parametri per la SIFT}
+  \bibitem{dense_sift} \href{https://stackoverflow.com/questions/8438674/dense-sift-vs-sift}{Miglioramento con Dense-SIFT}
+  \bibitem{minibatch_kmeans} \href{https://scikit-learn.org/stable/modules/clustering.html#mini-batch-kmeans}{Minibatch Kmeans}
+  \bibitem{sklearn_docs} \href{https://scikit-learn.org/stable/supervised_learning.html}{Parametri dei classificatori}
+  \end{thebibliography}
+
+    \vspace{1em}
+    \footnotesize
+    \textbf{Nota sul codice}: \\
+    Il seguente codice è stato scritto con l'ausilio di un LLM:
+    \begin{itemize}
+        \item Parti riguardanti la formattazione dell'output su terminale
+        \item Plot ed esportazione delle immagini (matrici di confusione)
+        \item Caricamento delle immagini e dei dataset
+        \item Commento del codice
+        \item Salvataggio in cache dei vari oggetti python
+    \end{itemize}
+    Il codice riguardante l'elaborazione delle immagini, l'addestramento del vocabolario, l'implementazione del tuning e le funzioni di utilità è stato scritto manualmente, con il supporto della conoscenze acquisite da altri insegnamenti.
+    
+\end{frame}
+
+% --- Final page ---
+\begin{frame}[c]
+    \FirstLastPageLayout % 
+    \centering
+    \Huge \textcolor{MyBlue}{Grazie per l'attenzione} % 
+    
+    \vspace{1.5cm}
+    \normalsize
+    \textbf{Ivan Morreale} \\ % 
+    \href{mailto:ivan.morreale01@you.unipa.it}{ivan.morreale01@you.unipa.it} % 
+\end{frame}
+
+
+\end{document}

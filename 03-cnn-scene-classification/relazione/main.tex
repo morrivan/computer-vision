@@ -1,0 +1,470 @@
+\documentclass[t]{beamer}
+
+% --- Theme and Color Setup ---
+\usetheme{Madrid}
+\usepackage{colortbl}
+
+% Define the custom Orange color
+\definecolor{MyOrange}{RGB}{230, 85, 10}
+\definecolor{MyGreen}{RGB}{50, 168, 82}
+\definecolor{MyBlue}{RGB}{59, 163, 255}
+
+% Apply the orange color to the structure
+\usecolortheme[named=MyBlue]{structure}
+
+% Fix footer colors to match the orange theme
+\setbeamercolor{palette primary}{bg=MyBlue,fg=white}
+\setbeamercolor{palette secondary}{bg=MyBlue!80!black,fg=white}
+\setbeamercolor{palette tertiary}{bg=MyBlue!60!black,fg=white}
+\setbeamerfont{caption}{size=\footnotesize}
+
+% Packages
+\usepackage[utf8]{inputenc}
+\usepackage{hyperref}
+\usepackage{tikz} 
+\usepackage{booktabs}
+\usepackage{natbib}
+
+% --- 1. CONFIGURATION FOR CONTENT SLIDES (Middle Pages) ---
+\addtobeamertemplate{frametitle}{}{%
+    \begin{tikzpicture}[remember picture,overlay]
+        \node[anchor=north east, xshift=-0.3cm, yshift=0.04cm, inner sep=0pt] at (current page.north east) {
+            \includegraphics[height=1cm, keepaspectratio]{logo-unipa-white.png}
+        };
+    \end{tikzpicture}%
+}
+
+% --- 2. CONFIGURATION FOR FIRST & LAST PAGE ---
+\newcommand{\FirstLastPageLayout}{
+    \begin{tikzpicture}[remember picture,overlay]
+        \node[anchor=north east, xshift=-0.3cm, yshift=0.04cm, inner sep=0pt] at (current page.north east) {
+            \includegraphics[height=1cm, keepaspectratio]{logo-unipa.png}
+        };
+        \node[anchor=south west, xshift=0.5cm, yshift=0.5cm] at (current page.south west) {
+            \textcolor{MyBlue}{\footnotesize Università degli Studi di Palermo}
+        };
+    \end{tikzpicture}
+}
+
+% --- Info ---
+\title[Assignment 2]{Visione Artificiale - Assignment 3} % 
+\subtitle{Classificazione di Immagini Aeere tramite CNN} % 
+\author{Ivan Morreale} % 
+\institute[]{Ingegneria Informatica LM32} % 
+\date{\today}
+
+\begin{document}
+
+% --- Slide 1: Title Page ---
+\begin{frame}
+    \FirstLastPageLayout % 
+    \titlepage
+\end{frame}
+
+
+% --- Slide 2: Contents ---
+\begin{frame}{Contenuti} % 
+    \vspace{-1em}
+    \begin{enumerate}
+        \item \hyperlink{presentazione_problema}{Presentazione del problema} % 
+        \item \hyperlink{architettura_rete}{Architettura della rete} % 
+        \item \hyperlink{dataset_preprocessing}{Dataset e Preprocessing}
+        \item \hyperlink{strategia_1}{Strategia 1: Pre-training + Fine-Tuning}
+        \item \hyperlink{strategia_2}{Strategia 2: Full Training su UC Merced}
+        \item \hyperlink{model_selection}{Confronto delle strategie: Model Selection}
+        \item \hyperlink{risultati_test}{Risultati sul Test Set}
+        \item \hyperlink{parametri_rete}{Numero di Parametri della Rete}
+        \item \hyperlink{risultati_qualitativi}{Risultati Qualitativi}
+        \item \hyperlink{inferenza}{Inferenza su Nuove Immagini}
+        \item \hyperlink{conclusioni}{Limitazioni \& Conclusioni}
+        \item \hyperlink{references}{References \& Considerazioni sul codice}
+    \end{enumerate}
+\end{frame}
+
+% --- Presentazione del problema ---
+\begin{frame}[shrink=15, label=presentazione_problema]{Presentazione del problema} % 
+    \vspace{0.2em}
+    {\large \textbf{Classificazione di Immagini Aeree con Reti Convoluzionali Residuali}}\\[0.3em]
+    L'obiettivo è sviluppare un sistema per la \textbf{classificazione automatica di immagini aeree RGB} in \textbf{21 categorie} (agricultural, beach, forest, runway, ...), utilizzando una \textbf{rete convoluzionale residuale custom} implementata in TensorFlow-Keras.
+    A differenza dell'assignment precedente (approccio BoVW), le reti convoluzionali apprendono automaticamente le feature direttamente dai pixel, senza richiedere descrittori handcrafted.
+    Sono state confrontate due strategie di addestramento:
+    \begin{enumerate}
+        \item \textbf{Pre-training + Fine-tuning} — la rete viene prima pre-addestrata sul dataset AID (30 classi), per apprendere feature visuali generali, e successivamente adattata al dataset UC Merced (21 classi) tramite fine-tuning
+        \item \textbf{Full Training} — la rete viene addestrata direttamente sul dataset UC Merced, senza alcun pre-addestramento
+    \end{enumerate}
+
+    Il modello migliore tra le due strategie viene selezionato sulla base dell'\textbf{F1-score} sul validation set e valutato definitivamente sul test set.
+\end{frame}
+
+% --- Passi della risoluzione ---
+\begin{frame}[shrink=15, fragile, label=architettura_rete]{Architettura della rete} % 
+    \vspace{-1.5em}
+    La rete implementata è una CNN residuale custom basata su blocchi residuali che sfruttano connessioni skip e consentire un addestramento più stabile.
+
+    \vspace{0.5em}
+    {\large \textbf{Blocco Residuale}}\\[0.3em]
+    Ogni blocco è composto da due convoluzioni 3×3 con Batch Normalization e ReLU. Se il numero di canali o lo stride cambia tra input e output, una proiezione 1×1 adatta la shortcut connection prima della somma residuale.
+
+    \vspace{0.5em}
+    {\large \textbf{Struttura della rete}}\\[0.3em]
+    \begin{itemize}
+        \item \textbf{Input}: L'input delle immagini è fissato a 128×128×3 pixel
+        \item \textbf{Data Augmentation} (solo training): flip orizzontale/verticale, rotazione ($\pm 25\%$), variazione di contrasto
+        \item \textbf{Convoluzione iniziale}: Conv2D 3×3, 32 filtri + BatchNorm + ReLU
+        \item \textbf{4 Blocchi Residuali} con filtri crescenti [32, 64, 128, 256] e stride=2 per ridurre progressivamente la risoluzione spaziale
+        \item \textbf{GlobalMaxPooling2D} per collassare le feature maps in un vettore
+        \item \textbf{MLP classificatore}: Dense(256) + BatchNorm + ReLU + Dropout(0.5) + Dense(num\_classes). Il numero di classi in output varia a seconda della fase: 30 per il pre-training su AID, 21 per UC Merced.
+        \item \textbf{Output}: logits (nessuna attivazione finale), con Categorical Cross-Entropy come funzione di loss
+    \end{itemize}
+\end{frame}
+
+% --- Problemi riscontrati ---
+\begin{frame}[shrink=15, label=dataset_preprocessing, fragile]{Dataset e Preprocessing} % 
+    \vspace{-1em}
+    \textbf{Dataset utilizzati}
+    \begin{itemize}
+        \item \textbf{AID (Aerial Image Dataset)} — 30 classi di immagini aeree, utilizzato esclusivamente per il pre-training. Split stratificato 70/30 (training/validation) per monitorare l'overfitting durante il pre-addestramento.
+        \item \textbf{UC Merced Land Use Dataset} — 21 classi di immagini aeree, utilizzato per il fine-tuning e il full training. Il dataset è partizionato secondo uno split stratificato 70/15/15 (training per l'addestramento del modello, validation per model selection e early stopping, test per la valutazione finale). La partizione è fissa e condivisa tra le due strategie per garantire un confronto equo (viene gestito tramite una randomicità prefissata tramite seed).
+    \end{itemize}
+
+    \vspace{0.5em}
+    \textbf{Preprocessing (OpenCV)}:
+    Per ogni immagine, esclusivamente tramite OpenCV: conversione da BGR a RGB, resize a $128 \times 128$ pixel (interpolazione \verb|INTER_AREA|), normalizzazione nell'intervallo $[0, 1]$, encoding delle label in formato one-hot. 
+    \\
+    \vspace{0.5em}
+    \textbf{Data Augmentation}:z
+    Applicata esclusivamente al \textbf{training set} per evitare data leakage: flip orizzontale/verticale, rotazione casuale ($\pm 25\%$), variazione casuale di contrasto. È integrata direttamente nei primi layer della rete e attiva solo durante il training.
+\end{frame}
+
+% --- Methodology ---
+\begin{frame}[shrink=15, label=strategia_1, fragile]{Strategia 1: Pre-training + Fine-Tuning} % 
+    \vspace{-1em}
+    \textbf{Pre-training su AID}:
+    Il pre-training ha l'obiettivo di far apprendere alla rete feature visuali generali — bordi, texture, strutture geometriche — trasferibili successivamente al dataset target UC Merced.
+
+    \vspace{1em}
+    \textbf{Configurazione}:
+    \begin{itemize}
+        \item Dataset: AID (30 classi, split 70/30 stratificato)
+        \item Architettura: rete residuale custom con output Dense(30)
+        \item Ottimizzatore: Adam con learning rate $5 \times 10^{-4}$ 
+        \item Loss: Categorical Cross-Entropy (from logits)
+        \item Max epoche: 100, con Early Stopping (patience=10) su \verb|val_loss|
+        \item Callbacks: \verb|ModelCheckpoint| (salva il modello migliore) e \verb|ReduceLROnPlateau| (dimezza il lr se \verb|val_loss| non migliora per 5 epoche consecutive, fino a un minimo di $10^{-6}$)
+    \end{itemize}
+
+    Con questi iperparametri e con la rete sopra descritta si hanno un totale di \textbf{1,304,990} parametri, di cui 1,301,534 addestrabili.
+    \\
+    \vspace{0.5em}
+    In seguito saranno riportate le curve di training/validation loss e accuracy durante il pre-training. L'Early Stopping ha interrotto il training anticipatamente rispetto al numero massimo di epoche, evitando l'overfitting.
+
+\end{frame}
+
+% --- Data ---
+\begin{frame}[shrink=15, fragile]{Strategia 1: Pre-training + Fine-Tuning} % 
+    \vspace{-1.5em}
+    \textbf{Fine-tuning su UC Merced}:
+    Dopo il pre-training su AID, il modello viene adattato al dataset UC Merced sostituendo il classificatore finale e applicando una strategia di fine-tuning parziale.
+    \\
+    \vspace{0.5em}
+    \textbf{Sostituzione del classificatore}:
+    Il layer Dense(30) finale viene sostituito con un nuovo Dense(21), compatibile con le 21 classi di UC Merced. I pesi del nuovo layer vengono inizializzati casualmente.
+    \\
+    \vspace{0.5em}
+    \textbf{Strategia di fine-tuning adottata}:
+    Tra le tre strategie possibili (backbone congelato, parziale, completo) è stato scelto il \textbf{fine-tuning parziale}:
+    \begin{itemize}
+        \item il backbone viene inizialmente \textbf{congelato completamente}
+        \item vengono sbloccati gli \textbf{ultimi 2 blocchi residuali} e l'\textbf{intero MLP classificatore}
+    \end{itemize}
+
+    Questa scelta bilancia il riutilizzo delle feature generali apprese su AID con la capacità di adattare le feature più specifiche agli ultimi livelli, evitando al contempo il rischio di dimenticare completamente il pre-training. Con questa configurazione, il numero di parametri addestrabili scende a \textbf{1,220,885}.
+    \\
+    \vspace{0.5em}
+    \textbf{Configurazione}:
+    \begin{itemize}
+        \item Ottimizzatore: Adam con learning rate $1 \times 10^{-4}$ (più basso rispetto al pre-training)
+        \item Max epoche: 150, con Early Stopping (patience=20) su \verb|val_loss|
+        \item Stessa partizione fissa di UC Merced usata per il full training
+    \end{itemize}
+    
+\end{frame}
+
+\begin{frame}[shrink=15, fragile]{Strategia 1: Pre-training + Fine-Tuning}
+    \vspace{-2em}
+    \begin{columns}[T]
+
+    \column{0.5\textwidth}
+
+    \textbf{Pre-training (AID)}
+
+    \includegraphics[width=\linewidth]{plots/pretrain.png}
+    \column{0.5\textwidth}
+    \textbf{Fine-tuning (UC Merced)}
+    \includegraphics[width=\linewidth]{plots/finetune\_history.png}
+    \end{columns}
+    In entrambe le fasi è intervenuto l'\textbf{Early Stopping} prima del raggiungimento del numero massimo di epoche, segnale che il modello ha raggiunto la convergenza senza andare in overfitting:
+    \begin{itemize}
+        \item \textbf{Pre-training}: l'Early Stopping ha interrotto il training dopo circa \textit{65} epoche (patience=10). Le oscillazioni nella validation nelle prime epoche del pre-training sono riconducibili alla \textbf{data augmentation}: essendo applicata stocasticamente ad ogni epoca, introduce variabilità nei batch di training che si riflette in modo irregolare sulla validation loss. Man mano che i pesi convergono, la rete diventa più robusta a queste perturbazioni e le curve si stabilizzano.
+        \item \textbf{Fine-tuning}: l'Early Stopping è intervenuto dopo circa \textit{130} epoche (patience=20). Il learning rate ridotto ($1 \times 10^{-4}$) ha prodotto una convergenza più lenta ma stabile, con la \verb|val_accuracy| che ha raggiunto un valore di circa \textit{0.9492} sul validation set di UC Merced.
+    \end{itemize}
+
+\end{frame}
+
+% --- Risultati \& Discussione ---
+\begin{frame}[shrink=15, fragile, label=strategia_2]{Strategia 2: Full Training su UC Merced} % 
+    \vspace{-1em}
+    La seconda strategia prevede di addestrare la rete \textbf{da zero} direttamente sul dataset UC Merced, senza alcun pre-addestramento su dataset esterni. La stessa architettura residuale e la stessa partizione fissa (70/15/15) utilizzate nella strategia 1 vengono riutilizzate per garantire un confronto equo.
+    \\
+    \vspace{1em}
+    \textbf{Configurazione}: Si utilizza la stessa configurazione usata per il fine-tuning della strategia 1, con la differenza di usare una \textit{patience} = 15 per l'\verb|EarlyStopping|
+    \\
+    \vspace{1em}
+    \includegraphics[width=\linewidth]{plots/full_train.png}
+\end{frame}
+
+% --- Risultati sul test set ---
+\begin{frame}[shrink=15, label=model_selection]{Confronto delle Strategie: Model Selection} % 
+    \vspace{-1em}
+    I risultati sul validation set delle due strategie vengono confrontati per selezionare il modello migliore, usando l'F1-score come criterio principale.
+
+    \vspace{1em}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \textbf{Risultati sull'ultima epoca salvata}:
+        \begin{center}
+            \scriptsize
+            \begin{tabular}{|l|r|r|}
+                \hline
+                & \textbf{Strategia 1} & \textbf{Strategia 2} \\
+                \hline
+                Epoca selezionata & 128 & 150 \\
+                \hline 
+                Train Accuracy & 0.9850 & 0.9136 \\
+                \hline
+                Train Loss & 0.0825 & 0.3292 \\
+                \hline
+                Val Accuracy & 0.9492 & 0.8476 \\
+                \hline
+                Val Loss & 0.1673 & 0.4611 \\
+                \hline
+            \end{tabular}
+        \end{center}
+
+        \column{0.5\textwidth}
+        \textbf{Risultati sul Validation Set}:
+        \begin{center}
+            \scriptsize
+            \begin{tabular}{|l|r|r|}
+                \hline
+                & \textbf{Strategia 1} & \textbf{Strategia 2} \\
+                \hline
+                Accuracy & 0.9492 & 0.8476 \\
+                \hline 
+                F1-score (macro) & \cellcolor{yellow!30}0.9493 & 0.8461 \\
+                \hline
+            \end{tabular}
+        \end{center}
+    \end{columns}
+
+    \vspace{1em}
+    La \textbf{Strategia 1} (pre-training + fine-tuning) risulta nettamente superiore in entrambe le metriche, con un guadagno di circa $+ 10.32\%$ in F1-score. Il trasferimento di conoscenza dal dataset AID si rivela quindi determinante per ottenere buone prestazioni su un dataset relativamente piccolo come UC Merced. La Strategia 1 viene quindi selezionata per la valutazione sul test set.
+\end{frame}
+
+% --- Immagini del test set ---
+\begin{frame}[shrink=15, label=risultati_test]{Risultati sul Test Set}
+    \vspace{-1.0em}
+    Il modello selezionato (Strategia 1: fine-tuning parziale, epoca 125) viene valutato \textbf{senza modifiche} sul test set, producendo i risultati definitivi.
+    \vspace{0.5em}
+    \begin{center}
+        \begin{tabular}{|l|r|r|}
+            \hline
+            \textbf{Metrica} & \textbf{Validation} & \textbf{Test} \\
+            \hline
+            Accuracy & 0.9651 & 0.9175 \\
+            \hline
+            Precision (macro) & — & 0.9262 \\ 
+            \hline
+            Recall (macro) & — & 0.9175 \\
+            \hline
+            F1-score (macro) & 0.9654 & 0.9174 \\
+            \hline
+        \end{tabular}
+    \end{center}
+    \vspace{0.5em}
+    Il modello raggiunge un \textbf{F1-score di 0.9174} sul test set, con un calo di circa $4.8\%$ rispetto al validation set. Questo è un comportamento atteso e fisiologico: il validation set è stato usato per la model selection e l'Early Stopping, quindi il modello è stato indirettamente ottimizzato su di esso. Le prestazioni sul test set rappresentano quindi una stima più realistica della capacità di generalizzazione del modello.
+    \\
+    \vspace{0.5em}
+    Nonostante il calo, un F1-score di 0.9174 su 21 classi è un risultato complessivamente soddisfacente, specialmente considerando la dimensione ridotta del dataset UC Merced.
+\end{frame}
+
+% --- Conclusioni ---
+\begin{frame}[shrink=15, label=parametri_rete]{Numero di Parametri della Rete}
+    \vspace{-1.5em}
+    \textbf{Struttura della rete} (parametri per layer):
+    \begin{center}
+    \footnotesize
+        \begin{tabular}{|l|c|c|}
+            \hline
+            \textbf{Layer} & \textbf{Output} & \textbf{Shape Parametri} \\
+            \hline
+             Conv2D iniziale + BN & (128, 128, 32) & 1,024 \\
+             \hline
+             ResidualBlock 1 & (64, 64, 32) & 19,840 \\
+             ResidualBlock 2 & (32, 32, 64) & 58,112 \\
+             ResidualBlock 3 & (16, 16, 128) & 230,912 \\
+             ResidualBlock 4 & (8, 8, 256) & 920,576 \\
+             \hline
+             GlobalMaxPooling2D & (256) & 0 \\
+             Dense(256) + BN & (256) & 66,816 \\ 
+             Dropout & (256) & 0 \\
+             \hline 
+             Dense(num\_classes) & (num\_classes) & — \\
+             \hline
+             \multicolumn{2}{|l|}{Totale} & \textbf{1.3M} \\
+             \hline
+        \end{tabular}
+    \end{center}
+
+    \vspace{1em}
+    \textbf{Parametri addestrabili nelle diverse fasi}:
+
+    \begin{center}
+    \footnotesize
+        \begin{tabular}{|l|c|c|c|}
+            \hline
+            \textbf{Fase} & \textbf{Addestrabili} & \textbf{Non addestrabili} & \textbf{Layer sbloccati} \\
+            \hline
+            Pre-training (AID, 30 classi) & 1,301,534 & 3,456 & Tutti \\
+            \hline
+            Fine-tuning parziale (21 classi) & 1,220,885 & 81,792 & ResBlock 3, 4 + MLP \\
+            \hline
+            Full Training (21 classi) & 1,299,221 & 3,456 & Tutti \\
+            \hline
+        \end{tabular}
+    \end{center}
+
+\end{frame}
+
+\begin{frame}[shrink=15, label=risultati_qualitativi]{Risultati Qualitativi}
+    \vspace{-1em}
+    \textbf{Classificazioni corrette}:
+    \begin{center}
+        \footnotesize
+        \begin{tabular}{|l|l|l|l|}
+            \hline
+             \textbf{Immagine} & \textbf{Top-1} & \textbf{Top-2} & \textbf{Top-3} \\
+             \hline
+             road.jpg & runway (87.72\%) & river (4.19\%) & overpass (3.38\%) \\
+             \hline
+             incrocio.jpeg & intersection (90.39\%) & mediumresidential (7.54\%) & overpass (0.72\%) \\
+             \hline
+             airplane.jpg & airplane (98.28\%) & buildings (1.53\%) & overpass (0.10\%) \\
+             \hline
+        \end{tabular}
+    \end{center}
+    Il modello classifica correttamente con alta confidenza le immagini con \textbf{strutture visive distintive}: la pista di atterraggio di road.jpg, la geometria dell'incrocio e la sagoma dell'aereo sono pattern ben riconoscibili dalla rete.
+    \\
+    \vspace{0.5em}
+    \textbf{Classificazioni errate}:
+    \begin{center}
+        \footnotesize
+        \begin{tabular}{|l|l|l|l|}
+            \hline
+             \textbf{Immagine} & \textbf{Top-1} & \textbf{Top-2} & \textbf{Top-3} \\
+             \hline
+             chaparral.jpg & denseresidential (68.49\%) & tenniscourt (15.76\%) & freeway (8.72\%) \\
+             \hline
+             golf.jpg & courserunway (27.97\%) & denseresidential (13.41\%) & golfcourse (11.54\%) \\
+             \hline
+             residential2.jpg & parkinglot (54.47\%) & agricultural (13.21\%) & chaparral (6.26\%) \\
+             \hline
+        \end{tabular}
+    \end{center}
+    
+    
+\end{frame}
+
+\begin{frame}[shrink=15, fragile, label=inferenza]{Inferenza su Nuove Immagini}
+    Il sistema di inferenza (\verb|inference.py|) permette di classificare una singola immagine mai vista, riutilizzando il modello salvato durante il training. Lo script è utilizzabile da linea di comando:
+    \\
+    \begin{center}
+        \verb|python inference.py <image_path>|
+    \end{center}
+    \\
+    \vspace{0.5em}
+    \textbf{Pipeline di inferenza}:
+    \begin{itemize}
+        \item \textbf{Caricamento} dei nomi delle classi da models/class\_names.json e del modello Keras da disco (con custom\_objects={"ResidualBlock": ResidualBlock})
+        \item \textbf{Preprocessing} dell'immagine esclusivamente con OpenCV: lettura BGR → conversione RGB → resize 128×128 → normalizzazione [0, 1] → aggiunta dimensione batch
+        \item \textbf{Predizione}: il modello produce logits, su cui viene applicata la softmax per ottenere le probabilità
+        \item \textbf{Output}: stampa della classe predetta e delle top-3 classi con le relative probabilità
+    \end{itemize}
+    
+\end{frame}
+
+\begin{frame}[shrink=15, label=conclusioni]{Conclusioni e Possibili Miglioramenti}
+    \vspace{-1em}
+    Il sistema sviluppato ha dimostrato che il \textbf{pre-training + fine-tuning} è una strategia nettamente superiore al full training diretto, raggiungendo un F1-score di 0.9175 sul test set. Il trasferimento di conoscenza dal dataset AID si è rivelato determinante per compensare la dimensione ridotta di UC Merced.
+    \\
+    \vspace{0.5em}
+    \textbf{Limitazioni}:
+    \begin{itemize}
+        \item Il dataset UC Merced è relativamente piccolo (2100 immagini), il che limita la capacità di generalizzazione del modello su immagini molto diverse da quelle viste in training.
+
+        \item Classi con texture simili (es. chaparral, golfcourse, denseresidential) rimangono difficili da distinguere anche per la CNN
+    \end{itemize}
+
+    \\
+    \vspace{0.5em}
+    \textbf{Possibili miglioramenti}:
+    \begin{itemize}
+        \item Aumentare la risoluzione di input (es. 256×256) per preservare più dettaglio spaziale
+        \item Adottare tecniche di augmentation più aggressive.
+        \item Sperimentare strategie di fine-tuning progressivo, sbloccando i layer gradualmente
+        \item Utilizzare architetture più profonde o pre-addestrate su ImageNet
+    \end{itemize}
+    
+\end{frame}
+
+% --- References ---
+\begin{frame}[fragile, label=references]{References e considerazioni sul codice}
+    \vspace{-0.75em}
+    \textbf{Bibliografia e Sitografia}: \\
+    \begin{thebibliography}{9}
+        \bibitem{rete_convoluzionale}
+        \href{https://medium.com/@julianaliu1997/keras-implementation-of-resnet-34-residual-networks-architecture-along-with-variants-resnet-50-c5314bd5c70f}{Implementazione della Resnet}
+        \bibitem{resnet} \href{https://www.youtube.com/watch?v=o_3mboe1jYI}{Funzionamento Rete Convoluzionale Residuale}
+        \bibitem{keras} \href{https://keras.io/api/}{Documentazione e Tutorial su Keras}
+    \end{thebibliography}
+
+    \vspace{1em}
+    \footnotesize
+    \textbf{Nota sul codice}: \\
+    Il seguente codice è stato scritto con l'ausilio di un LLM:
+    \begin{itemize}
+        \item Parti riguardanti la formattazione dell'output su terminale
+        \item Plot ed esportazione delle immagini
+        \item Caricamento delle immagini, creazione del dataset e pipeline dei dati.
+        \item Refactoring dell'intera codebase per rendere il codice più pulito
+        \item Commento nel codice
+    \end{itemize}
+    Il codice riguardante l'implementazione della rete convoluzionale, tutte le varie fasi di training, e buona parte dello script di inferenza, sono stati scritti a mano.
+    
+
+\end{frame}
+
+% --- Final page ---
+\begin{frame}[c]
+    \FirstLastPageLayout % 
+    \centering
+    \Huge \textcolor{MyBlue}{Grazie per l'attenzione} % 
+    
+    \vspace{1.5cm}
+    \normalsize
+    \textbf{Ivan Morreale} \\ % 
+    \href{mailto:ivan.morreale01@you.unipa.it}{ivan.morreale01@you.unipa.it} % 
+\end{frame}
+
+
+\end{document}

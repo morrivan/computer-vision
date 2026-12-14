@@ -1,0 +1,297 @@
+\documentclass[t]{beamer}
+
+% --- Theme and Color Setup ---
+\usetheme{Madrid}
+\usepackage{colortbl}
+
+% Define the custom Orange color
+\definecolor{MyOrange}{RGB}{230, 85, 10}
+\definecolor{MyGreen}{RGB}{50, 168, 82}
+\definecolor{MyBlue}{RGB}{59, 163, 255}
+
+% Apply the orange color to the structure
+\usecolortheme[named=MyBlue]{structure}
+
+% Fix footer colors to match the orange theme
+\setbeamercolor{palette primary}{bg=MyBlue,fg=white}
+\setbeamercolor{palette secondary}{bg=MyBlue!80!black,fg=white}
+\setbeamercolor{palette tertiary}{bg=MyBlue!60!black,fg=white}
+\setbeamerfont{caption}{size=\footnotesize}
+
+% Packages
+\usepackage[utf8]{inputenc}
+\usepackage{hyperref}
+\usepackage{tikz} 
+\usepackage{booktabs}
+\usepackage{natbib}
+
+% --- 1. CONFIGURATION FOR CONTENT SLIDES (Middle Pages) ---
+\addtobeamertemplate{frametitle}{}{%
+    \begin{tikzpicture}[remember picture,overlay]
+        \node[anchor=north east, xshift=-0.3cm, yshift=0.04cm, inner sep=0pt] at (current page.north east) {
+            \includegraphics[height=1cm, keepaspectratio]{logo-unipa-white.png}
+        };
+    \end{tikzpicture}%
+}
+
+% --- 2. CONFIGURATION FOR FIRST & LAST PAGE ---
+\newcommand{\FirstLastPageLayout}{
+    \begin{tikzpicture}[remember picture,overlay]
+        \node[anchor=north east, xshift=-0.3cm, yshift=0.04cm, inner sep=0pt] at (current page.north east) {
+            \includegraphics[height=1cm, keepaspectratio]{logo-unipa.png}
+        };
+        \node[anchor=south west, xshift=0.5cm, yshift=0.5cm] at (current page.south west) {
+            \textcolor{MyBlue}{\footnotesize Università degli Studi di Palermo}
+        };
+    \end{tikzpicture}
+}
+
+% --- Info ---
+\title[Assignment 1]{Visione Artificiale - Assignment 1} % 
+\subtitle{Registrazione di immagini multimodali} % 
+\author{Ivan Morreale} % 
+\institute[]{Ingegneria Informatica LM32} % 
+\date{\today}
+
+\begin{document}
+
+% --- Slide 1: Title Page ---
+\begin{frame}
+    \FirstLastPageLayout % 
+    \titlepage
+\end{frame}
+
+
+% --- Slide 2: Contents ---
+\begin{frame}{Contenuti} % 
+    \begin{enumerate}
+        \item \hyperlink{presentazione_problema}{Presentazione del problema} % 
+        \item \hyperlink{pipeline_sistema}{Pipeline del sistema} % 
+        \item \hyperlink{difficolta_riscontrate}{Difficoltà riscontrate}
+        \item \hyperlink{ottimizzazione_multiscala}{Ottimizzazione Multiscala}
+        \item \hyperlink{selezione_iperparametri}{Risultati \& Discussione}
+        \item \hyperlink{analisi_test}{Analisi sul Test set}
+        \item \hyperlink{conclusioni}{Limitazioni \& Conclusioni}
+        \item \hyperlink{references}{References \& Considerazioni sul codice}
+    \end{enumerate}
+\end{frame}
+
+% --- Presentazione del problema ---
+\begin{frame}[shrink=15, label=presentazione_problema]{Presentazione del problema} % 
+    \vspace{0.2em}
+    {\large \textbf{Registrazione di Immagini Multimodali}}\\[0.3em]
+    La registrazione di immagini è il processo di allineamento geometrico tra due immagini acquisite da sensori diversi (RGB, infrarosso, multispettrale) o in condizioni differenti.
+    Date due immagini — una di \textbf{riferimento} $I_R$ e una \textbf{moving} $I_M$ — l'obiettivo è stimare la trasformazione geometrica $T^*$ che massimizza la \textbf{Mutua Informazione} \cite{mutua_informazione}:
+    $$T^* = \arg \max_T MI(I_R, T(I_M))$$
+    La Mutua Informazione è una misura di \textbf{similarità statistica} particolarmente adatta al contesto multimodale, perché non richiede che le intensità dei pixel siano direttamente confrontabili tra sensori diversi, ma sfrutta la loro dipendenza statistica.
+    La trasformazione stimata è una roto-traslazione (3 parametri: $t_x, t_y, \theta$), ottimizzata tramite metodi numerici diretti.
+\end{frame}
+
+% --- Passi della risoluzione ---
+\begin{frame}[shrink=15, fragile, label=pipeline_sistema]{Pipeline del sistema} % 
+    \vspace{-1em}
+    Il sistema è stato sviluppato in Python e strutturato in due fasi distinte:
+    \begin{enumerate}
+        \item \textbf{Selezione degli iperparametri (Validation Set)} \\
+        Sul validation set (8 coppie) è stata condotta una grid search al variare di:
+        \begin{itemize}
+            \item Numero di bin dell'istogramma congiunto: 64, 128, 256
+            \item Metodo di ottimizzazione: Powell, Nelder-Mead, BFGS
+            \item Preprocessing: diverse tipologie di preprocessing (Gaussian Blur, normalize, ecc..)
+        \end{itemize}
+        Ogni configurazione è valutata calcolando, in media sulle 8 coppie, l'errore euclideo sulla traslazione $\sqrt{(\hat{t_x} - t_x)^2 + (\hat{t_y} - t_y)^2}$ e l'errore assoluto sull'angolo di rotazione $| \hat{\theta} -\theta |$ (in gradi) tra i valori stimati e i valori del \textit{Ground Truth}. La configurazione con il punteggio combinato minore (somma dei due errori medi) viene selezionata. \\
+        Questa fase è stata implementata nel file \verb|test_iperparametri.py|.
+        
+        \item \textbf{Valutazione finale (Test Set)} \\
+        La configurazione ottimale individuata sul validation set viene applicata senza ulteriori modifiche sulle 8 coppie del test set, producendo i risultati definitivi.
+        Su tali risultati verranno effettuate delle considerazione sull'efficacia del modello utilizzato. \\
+        Questa fase è stata implementata nel file \verb|visualizza_risultati.py|
+    \end{enumerate}
+\end{frame}
+
+% --- Problemi riscontrati ---
+\begin{frame}[shrink=15, label=difficolta_riscontrate]{Difficoltà riscontrate} % 
+    \vspace{-1em}
+    \begin{itemize}
+        \item \textbf{Minimi locali e inizializzazione}: La Mutua Informazione è una funzione non convessa: partendo dall'identità $(0,0,0)$, l'ottimizzatore tende a bloccarsi in minimi locali. Per Nelder-Mead è stato necessario definire un simplesso iniziale \cite{initial_simplex} esplicito con vertici spostati rispetto all'origine (es. $\Delta t_x = 10$, $\Delta t_y = 10$, $\Delta \theta = 0.1$), in modo da forzare una esplorazione iniziale più ampia dello spazio dei parametri.
+
+        \item \textbf{Scelta del metodo di ottimizzazione}: Tra i vari metodi proposti, BFGS si è rivelato inadatto: essendo un metodo basato sul gradiente, presuppone una funzione obiettivo differenziabile e regolare, mentre la MI calcolata tramite istogramma è una funzione discreta e non smooth. Nelder-Mead e Powell, operando direttamente sui valori della funzione senza richiedere gradienti, risultano più robusti in questo contesto.
+        
+        \item \textbf{Preprocessing}: La scelta del preprocessing ha un impatto non trascurabile sulla qualità dell'ottimizzazione. Uno smoothing gaussiano leggero riduce il rumore ad alta frequenza e rende la superficie della MI più regolare, facilitando la convergenza. Tecniche più aggressive (es. CLAHE, median blur) non hanno portato miglioramenti significativi, e non sono state usate per la produzione dei risultati.
+    \end{itemize}
+\end{frame}
+
+% --- Methodology ---
+\begin{frame}[shrink=15, label=ottimizzazione_multiscala]{Ottimizzazione multiscala} % 
+    \vspace{-1em}
+    Per ovviare al problema dei minimi locali è stata adottata una strategia di \textbf{ottimizzazione multiscala} \cite{multiscala} basata su una piramide gaussiana.
+    \begin{itemize}
+        \item \textbf{Costruzione della piramide}: L'immagine viene ricampionata a risoluzioni decrescenti (fattore $\frac{1}{2}$ per livello, ottenendo una sequenza di immagini a scala $\frac{1}{2}, \frac{1}{4}, \ldots$) Le immagini a bassa risoluzione hanno una superficie di MI più regolare e meno affetta da minimi locali, rendendo l'ottimizzazione globalmente più stabile.
+
+        \item \textbf{Strategia coarse-to-fine}: L'ottimizzazione parte dal livello a risoluzione più bassa, dove è più facile trovare il bacino di attrazione corretto. La soluzione trovata viene poi usata come punto di partenza per il livello successivo, con i parametri di traslazione riscalati opportunamente ($\times 2$ per livello). Si procede così fino all'immagine a risoluzione piena.
+    \end{itemize}
+
+
+    \textbf{Vantaggi} \\
+    \begin{itemize}
+        \item \textbf{Riduce la dipendenza dall'inizializzazione}: anche partendo da $(0,0,0)$, le scale basse guidano l'ottimizzatore verso la soluzione corretta.
+        \item Riduce il costo computazionale ai livelli dove le immagini sono più piccole.
+        \item Migliora la precisione finale grazie al raffinamento progressivo.
+    \end{itemize}
+
+\end{frame}
+
+% --- Data ---
+\begin{frame}[shrink=15, fragile, label=selezione_iperparametri]{Selezione degli iperparametri} % 
+    \vspace{-1em}
+    Per selezionare la configurazione ottimale, sono stati confrontati 3 \textbf{valori di bin} (64, 128, 256) in combinazione con i \textbf{metodi di ottimizzazione} Powell, Nelder-Mead (NM) e BFGS, per un totale di 9 configurazioni. Per ciascuna sono riportati in tabella, calcolati sulle 8 coppie del validation set: \textbf{media}, \textbf{RMSE} e \textbf{valore massimo} dell'errore euclideo sulla traslazione (in pixel) e dell'errore sull'angolo di rotazione (in gradi sessadecimali).
+    
+    \begin{center}
+    \scriptsize
+    \begin{tabular}{|l|r|r|r|r|r|r|r|}
+        \hline
+        \textbf{Metodo} & \textbf{Bins} & \textbf{Err trasl. medio} & \textbf{Err $\theta$ medio} & \textbf{RMSE trasl.} & \textbf{RMSE $\theta$} & \textbf{Err trasl max} & \textbf{Err $\theta$ max} \\
+        \hline
+        Powell      &  64 & 55.569  & 52.910 &  79.743 & 64.871 & 201.390 &  90.060 \\
+        Powell      & 128 & 127.375 & 48.984 & 140.079 & 57.097 & 201.038 &  95.696 \\
+        Powell      & 256 & 163.696 & 65.476 & 205.399 & 77.923 & 408.751 & 140.081 \\
+        \hline
+        \rowcolor{yellow!30}
+        NM          &  64 &   4.951 &  0.039 &   6.415 &  0.050 &  11.106 &   0.112 \\
+        NM          & 128 &  19.589 &  2.062 &  32.691 &  4.482 &  76.817 &  11.904 \\
+        NM          & 256 &  61.288 & 24.160 &  79.229 & 36.968 & 158.069 &  70.244 \\
+        \hline
+        BFGS        &  64 &  46.175 & 11.354 &  50.974 & 12.518 &  80.646 &  18.884 \\
+        BFGS        & 128 &  46.175 & 11.354 &  50.974 & 12.518 &  80.646 &  18.884 \\
+        BFGS        & 256 &  46.175 & 11.354 &  50.974 & 12.518 &  80.646 &  18.884 \\
+        \hline
+    \end{tabular}
+    \end{center}
+    NOTA: I risultati ottenuti per ogni combinazione, sulle singole immagini, sono mostrati su output del terminale nel file \verb|test_iperparametri.py| ed in un file csv nella cartella di output, che viene prodotto dallo stesso file.
+\end{frame}
+
+\begin{frame}[shrink=15, fragile]{Selezione degli iperparametri}
+    \vspace{-1em}
+    Come si può notare dalla tabella di sopra (che mostra i risultati ottenuti dalla funzione di \verb|grid_search| dello script \verb|test_iperparametri.py|), la configurazione migliore è \textbf{Nelder-Mead} con \textbf{64 bin}, che ottiene il punteggio combinato più basso (4.991), con un errore medio sulla traslazione di \textbf{4.95 px} e un errore medio sull'angolo di soli \textbf{0.039°}. \\
+    \vspace{0.5 em}
+    Si osserva inoltre che, per tutti e tre i metodi, le prestazioni tendono a \textbf{degradare all'aumentare dei bin}, suggerendo che istogrammi più fini introducono rumore nella stima della MI senza apportare benefici. Questo è anche dovuto alla scelta implementativa di usare una \textbf{ottimizzazione multiscala}: alle scale più basse (immagini ridotte) il numero di pixel disponibili è molto minore, quindi un istogramma con 256 bin risulta \textbf{sovradimensionato} rispetto ai dati disponibili, producendo stime di MI ancora meno affidabili a quei livelli. \\
+    \vspace{0.5 em}
+    BFGS produce risultati identici al variare dei bin, confermando la sua \textbf{inadeguatezza} per questo tipo di funzione obiettivo non smooth. Powell mostra errori di traslazione molto elevati, indicando difficoltà nel trovare il bacino di attrazione corretto. Questa configurazione è stata quindi adottata senza modifiche per la valutazione sul test set.
+\end{frame}
+
+% --- Risultati \& Discussione ---
+\begin{frame}[shrink=15]{Risultati \& Discussione} % 
+    \vspace{-1em}
+    Di seguito sono riportati due esempi sul validation set: la stima migliore (sinistra) e la peggiore (destra), ottenute con la configurazione ottimale. Per ciascuna coppia sono mostrati l'immagine allineata, l'istogramma congiunto e l'andamento della MI durante le iterazioni di ottimizzazione.
+    \begin{columns}
+        \column{0.5\textwidth}
+        \includegraphics[width=\linewidth]{relazione_ass1_comp_vision/immagini/01_zh3_01_01_griglia.png}\\[0.5em]
+        
+        \column{0.5\textwidth}
+        \includegraphics[width=\linewidth]{relazione_ass1_comp_vision/immagini/08_zh1_01_02_griglia.png}\\[0.5em]
+    \end{columns}
+\end{frame}
+
+% --- Risultati sul test set ---
+\begin{frame}[shrink=15, label=analisi_test]{Risultati sul Test Set} % 
+    \vspace{-1em}
+    La configurazione ottimale individuata sul validation set (Nelder-Mead, 64 bin) è stata applicata senza modifiche sulle 8 coppie del test set. I risultati mostrano che su 6 coppie su 8 il metodo produce stime accurate, con errori comparabili a quelli osservati sul validation set.
+    
+    \begin{center}
+    \scriptsize
+    \begin{tabular}{|l|r|r|r|r|r|r|r|r|r|r|}
+        \hline
+        & \multicolumn{4}{c|}{\textbf{Stimati}} & \multicolumn{4}{c|}{\textbf{Ground Truth}} & \multicolumn{2}{c|}{\textbf{Errore}} \\
+        \hline
+        \textbf{Img} & \textbf{$t_x$} & \textbf{$ty$} & \textbf{$\theta$} & \textbf{MI} & \textbf{$tx$} & \textbf{$ty$} & \textbf{$\theta$} & \textbf{MI} & \textbf{Err Trasl} & \textbf{Err Rot} \\
+        \hline
+        1      &   8.91 & -15.00 &   3.687 & 0.0669 &   8.07 & -15.08 &   3.669 & 0.0611 &  0.849 & 0.018 \\
+        2      &  16.64 &  -5.02 &   4.512 & 0.2724 &  17.80 &  -5.36 &   4.557 & 0.2333 &  1.207 & 0.045 \\
+        3      & -23.69 &  23.32 &  -5.194 & 0.3705 & -24.78 &  22.10 &  -5.177 & 0.2796 &  1.625 & 0.017 \\
+        4      & -26.89 &  27.19 &  -5.770 & 0.6143 & -27.64 &  26.15 &  -5.733 & 0.5467 &  1.287 & 0.037 \\
+        \rowcolor{yellow!30}
+        5      & 1.60   &  41.82 &   8.879 & 0.0382 & -52.70 &  57.63 & -14.381 & 0.0897 & 56.554 & 23.260 \\
+        6      & -20.82 &  19.32 & -14.004 & 0.3311 & -16.08 &  22.86 & -13.994 & 0.1334 &  5.917 & 0.010 \\
+        \rowcolor{yellow!30}
+        7      & -21.08 &  31.48 &  22.990 & 0.0427 & -20.87 &  33.44 & -19.960 & 0.0537 &  1.971 & 42.950 \\
+        8      &  -7.11 &  70.74 & -18.387 & 0.3339 & -14.00 &  78.69 & -18.260 & 0.1394 & 10.527 & 0.126 \\
+        \hline
+    \end{tabular}
+    \end{center}
+    
+    Fanno eccezione 2 coppie (evidenziate in tabella), che condividono la stessa immagine di reference, per le quali si registrano errori significativamente più elevati: una presenta un grande errore sulla traslazione, l'altra sull'angolo di rotazione. Questo suggerisce che la particolare immagine di reference in questione presenti caratteristiche che rendono la superficie della MI meno informativa, probabilmente a causa di una grossa quantità di dettaglio, che ostacola la convergenza verso la soluzione corretta.
+\end{frame}
+
+% --- Immagini del test set ---
+\begin{frame}[shrink=15]{Risultati sul Test Set}
+    \vspace{-1.5em}
+    Di seguito sono mostrate le due coppie del test set per cui il metodo produce risultati insoddisfacenti. In entrambi i casi, l'istogramma congiunto risulta più disperso rispetto alle coppie ben allineate, che presentano un istrogramma più concentrato sulla diagonale, confermando che la MI calcolata su questa reference (che oltretutto ha valori molto bassi, sull'ordine di $4e10^{-2}$) non fornisce un segnale sufficientemente informativo per guidare l'ottimizzazione.
+
+    \begin{columns}
+        \column{0.5\textwidth}
+        \includegraphics[width=\linewidth]{relazione_ass1_comp_vision/immagini/05_zh1_01_03_griglia.png}\\[0.5em]
+        
+        \column{0.5\textwidth}
+        \includegraphics[width=\linewidth]{relazione_ass1_comp_vision/immagini/07_zh1_01_03_griglia.png}\\[0.5em]
+    \end{columns}
+\end{frame}
+
+% --- Conclusioni ---
+\begin{frame}[shrink=15, fragile, label=conclusioni]{Limitazioni \& Conclusioni}
+    \vspace{-1.5em}
+    Il sistema implementato per la registrazione di immagini multimodali ha prodotto risultati complessivamente soddisfacenti. La configurazione ottimale individuata — \textbf{Nelder-Mead con 64 bin} e ottimizzazione multiscala su 5 livelli — ha dimostrato buone prestazioni su \textbf{6 delle 8 coppie del test set}, con errori di traslazione e rotazione comparabili a quelli osservati sul validation set.
+
+    \vspace{0.5em}
+    I principali contributi alla stabilità del sistema sono stati:
+    \begin{itemize}
+        \item L'\textbf{}{ottimizzazione multiscala}, che ha ridotto la dipendenza dall'inizializzazione
+        \item Il \textbf{}{blur gaussiano}, che ha reso la superficie della MI più regolare
+    \end{itemize}
+    \vspace{0.5em}
+
+    Il sistema mostra tuttavia \textbf{limitazioni} in presenza di immagini molto rumorose o ricche di dettagli: in questi casi la superficie della MI è caratterizzata da numerosi minimi locali, rendendo difficile per l'ottimizzatore distinguere il bacino di attrazione corretto da soluzioni subottimali. Un possibile sviluppo futuro potrebbe prevedere un preprocessing più aggressivo per attenuare il rumore o l'uso di metrice di similarità alternative.
+    \vspace{0.5em}
+
+    \textbf{Nota}: I risultati quantitativi completi (per ogni coppia e configurazione) sono disponibili nel file \verb|output/grid_search_results.csv|, generato da \verb|test_iperparametri.py|. I grafici e le visualizzazioni qualitative possono essere riprodotti eseguendo rispettivamente \verb|generazione_plot_immagine_.py| e \verb|visualizza_risultati.py|.
+
+\end{frame}
+
+% --- References ---
+\begin{frame}[fragile, label=references]{References e considerazioni sul codice}
+    \vspace{-0.75em}
+    \textbf{Bibliografia e Sitografia}: \\
+    \begin{thebibliography}{9}
+        \bibitem{mutua_informazione}
+        \href{https://matthew-brett.github.io/teaching/mutual_information.html}{Mutual information as an image matching metric}
+        \bibitem{initial_simplex} \href{https://docs.scipy.org/doc/scipy/reference/optimize.minimize-neldermead.html}{Parametri del metodo di ottimizzazione Nelder-Mead}
+        \bibitem{multiscala} \href{https://visionbook.mit.edu/pyramids_new_notation.html}{Ottimizzazione multiscala e Piramide Gaussiana}
+    \end{thebibliography}
+
+    \vspace{1em}
+    \footnotesize
+    \textbf{Nota sul codice}: \\
+    Il seguente codice è stato scritto con l'ausilio di un LLM:
+    \begin{itemize}
+        \item Parti riguardanti la formattazione dell'output su terminale
+        \item Plot ed esportazione delle immagini
+        \item Caricamento delle immagini e del dataset di ground truth (\verb|object_loader.py|)
+    \end{itemize}
+    Il codice riguardante le funzioni matematiche e di elaborazione delle immagini (\verb|funzioni.py|), l'implementazione dell'ottimizzazione (parte di \verb|test_iperparametri.py| e \verb|visualizza_risultati.py|) e le classi di utilità (\verb|_my_types.py|) è stato scritto manualmente, con il supporto della bibliografia riportata sopra.
+    
+
+\end{frame}
+
+% --- Final page ---
+\begin{frame}[c]
+    \FirstLastPageLayout % 
+    \centering
+    \Huge \textcolor{MyBlue}{Grazie per l'attenzione} % 
+    
+    \vspace{1.5cm}
+    \normalsize
+    \textbf{Ivan Morreale} \\ % 
+    \href{mailto:ivan.morreale01@you.unipa.it}{ivan.morreale01@you.unipa.it} % 
+\end{frame}
+
+
+\end{document}

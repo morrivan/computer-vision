@@ -1,0 +1,64 @@
+# ── Python ────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+
+# ── Jupyter ───────────────────────────────────────────
+.ipynb_checkpoints/
+
+# ── macOS / IDE ───────────────────────────────────────
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# ── Version control alternativi ───────────────────────
+.jj/
+
+# ── Dataset (vanno scaricati, vedi i README dei singoli assignment) ──
+DATASET/
+
+# ── Modelli, cache e output generati ──────────────────
+*.keras
+*.h5
+*.pkl
+*.joblib
+*.npy
+*.npz
+checkpoints/
+logs/
+output/
+
+# Assignment 2: vocabolari, descrittori e classificatori in cache
+02-bag-of-visual-words/models/
+
+# Assignment 3: modelli addestrati (si tiene solo la lista delle classi)
+03-cnn-scene-classification/models/*
+!03-cnn-scene-classification/models/class_names.json
+
+# ── Build LaTeX (si versionano solo .tex, .bib, immagini e il PDF finale) ──
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.nav
+*.out
+*.run.xml
+*.snm
+*.synctex.gz
+*.toc
+*.vrb
+_minted*/
+auto/
+
+# ── Archivi ───────────────────────────────────────────
+*.zip
+*.tar.gz
